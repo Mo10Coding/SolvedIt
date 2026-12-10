@@ -54,13 +54,14 @@ export default function Home() {
 
   useEffect(() => {
     void reload();
-    if (!supabase) return;
-    void supabase.auth.getSession().then(({ data }) => setUser(data.session?.user ? { id: data.session.user.id, email: data.session.user.email } : null));
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+    const client = supabase;
+    if (!client) return;
+    void client.auth.getSession().then(({ data }) => setUser(data.session?.user ? { id: data.session.user.id, email: data.session.user.email } : null));
+    const { data: listener } = client.auth.onAuthStateChange((_event, session) => {
       const nextUser = session?.user ? { id: session.user.id, email: session.user.email } : null;
       setUser(nextUser);
       if (nextUser) {
-        void supabase.from("solution_feedback").select("solution_id,worked").eq("user_id", nextUser.id)
+        void client.from("solution_feedback").select("solution_id,worked").eq("user_id", nextUser.id)
           .then(({ data }) => setMyVotes(Object.fromEntries((data ?? []).map((row) => [row.solution_id, row.worked]))));
       } else setMyVotes({});
     });
