@@ -9,6 +9,7 @@ type Profile = { display_name: string } | { display_name: string }[] | null;
 type Feedback = { worked: boolean };
 type Solution = { id: string; body: string; created_at: string; profiles: Profile; solution_feedback: Feedback[] };
 type Problem = { id: string; title: string; body: string; category: Exclude<Category, "All">; created_at: string; profiles: Profile; solutions: Solution[] };
+type ExternalAnswer = { id: string; title: string; excerpt: string; questionUrl: string; answerUrl: string; site: string; author: string; authorUrl?: string; score: number; accepted: boolean };
 
 function authorName(profile: Profile) {
   if (!profile) return "Community member";
@@ -33,6 +34,9 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<Category>("All");
+  const [externalAnswers, setExternalAnswers] = useState<ExternalAnswer[]>([]);
+  const [externalLoading, setExternalLoading] = useState(false);
+  const [externalError, setExternalError] = useState(false);
   const [user, setUser] = useState<{ id: string; email?: string } | null>(null);
   const [myVotes, setMyVotes] = useState<Record<string, boolean>>({});
   const [modal, setModal] = useState<"auth" | "problem" | "solution" | null>(null);
@@ -67,6 +71,35 @@ export default function Home() {
     });
     return () => listener.subscription.unsubscribe();
   }, []);
+
+  useEffect(() => {
+    const search = query.trim();
+    if (search.length < 3) {
+      setExternalAnswers([]);
+      setExternalLoading(false);
+      setExternalError(false);
+      return;
+    }
+
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      setExternalLoading(true);
+      setExternalError(false);
+      try {
+        const params = new URLSearchParams({ q: search.slice(0, 140), category });
+        const response = await fetch(`/api/answers?${params}`);
+        if (!response.ok) throw new Error("External search failed");
+        const result = await response.json() as { results?: ExternalAnswer[] };
+        if (!cancelled) setExternalAnswers(result.results ?? []);
+      } catch {
+        if (!cancelled) { setExternalAnswers([]); setExternalError(true); }
+      } finally {
+        if (!cancelled) setExternalLoading(false);
+      }
+    }, 400);
+
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [query, category]);
 
   const visibleProblems = useMemo(() => problems.filter((problem) => {
     const matchesCategory = category === "All" || problem.category === category;
@@ -145,7 +178,7 @@ export default function Home() {
         <div className="hero-copy">
           <div className="eyebrow"><span className="live-dot" />REAL PEOPLE. PRACTICAL ANSWERS.</div>
           <h1>Someone has<br />solved it <em>before.</em></h1>
-          <p className="hero-subtitle">Everyday problems, met with real experience. Find the answer that worked for someone like you.</p>
+          <p className="hero-subtitle">Find answers already shared around the web, then see what worked for people like you.</p>
           <form className="search-box" onSubmit={(event) => { event.preventDefault(); document.getElementById("browse")?.scrollIntoView({ behavior: "smooth" }); }}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 4.4 4.4" /></svg>
             <input aria-label="Search problems and solutions" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="What problem are you trying to solve?" />
@@ -170,7 +203,7 @@ export default function Home() {
         <div className="category-row"><div className="category-tabs" role="tablist" aria-label="Problem categories">{categories.map((item) => <button key={item} role="tab" aria-selected={category === item} className={"category-tab " + (category === item ? "selected" : "")} onClick={() => setCategory(item)}>{item}</button>)}</div><span className="feed-count">{visibleProblems.length} {visibleProblems.length === 1 ? "problem" : "problems"}</span></div>
         <div className="problem-list">
           {loading ? <div className="empty-state"><span className="loader" /><p>Finding the good stuff…</p></div> :
-            visibleProblems.length === 0 ? <div className="empty-state"><div className="empty-icon">↗</div><h3>{query ? "No matches just yet." : "Be the first to ask."}</h3><p>{query ? "Try another search, or ask the community about it." : "The best answers start with a real question. Share what you’re working through."}</p><button className="button button-dark" onClick={() => requireUser() && setModal("problem")}>{query ? "Ask this question" : "Share the first problem"} <span>→</span></button></div> :
+            visibleProblems.length === 0 ? <div className="empty-state"><div className="empty-icon">↗</div><h3>{query ? "No community matches yet." : "Be the first to ask."}</h3><p>{query ? "We’re also looking for existing answers from other communities below." : "The best answers start with a real question. Share what you’re working through."}</p><button className="button button-dark" onClick={() => requireUser() && setModal("problem")}>{query ? "Ask this question" : "Share the first problem"} <span>→</span></button></div> :
             visibleProblems.map((problem, index) => {
               const sortedSolutions = [...problem.solutions].sort((a, b) => score(b) - score(a));
               const badgeClass = "category-badge badge-" + problem.category.toLowerCase().replace(" ", "-");
@@ -194,6 +227,19 @@ export default function Home() {
               </article>;
             })}
         </div>
+        {query.trim().length >= 3 && <section className="external-section" aria-live="polite">
+          <div className="external-heading"><div><div className="eyebrow section-eyebrow">EXISTING ANSWERS</div><h3>Found around the web</h3><p>Useful answers from people who’ve already solved something similar.</p></div><a className="button button-outline external-reddit" href={`https://www.reddit.com/search/?q=${encodeURIComponent(query.trim())}&type=posts`} target="_blank" rel="noreferrer">Search Reddit <span>↗</span></a></div>
+          {externalLoading ? <div className="external-status"><span className="loader" />Searching Stack Exchange communities…</div> :
+            externalError ? <p className="external-status">External search is temporarily unavailable. Try the Reddit search link above.</p> :
+            externalAnswers.length === 0 ? <p className="external-status">No matching answered posts found. Try a shorter search or check Reddit.</p> :
+            <div className="external-list">{externalAnswers.map((answer) => <article className="external-card" key={answer.id}>
+              <div className="external-meta"><span>Stack Exchange · {answer.site}</span><span>{answer.accepted ? "Accepted answer" : "Community answer"} · {answer.score} votes</span></div>
+              <h4><a href={answer.questionUrl} target="_blank" rel="noreferrer">{answer.title}</a></h4>
+              <p className="external-excerpt">{answer.excerpt}</p>
+              <div className="external-byline">By {answer.authorUrl ? <a href={answer.authorUrl} target="_blank" rel="noreferrer">{answer.author}</a> : answer.author} · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA</a> · <a className="external-read" href={answer.answerUrl} target="_blank" rel="noreferrer">Read the original answer ↗</a></div>
+            </article>)}</div>}
+          <p className="external-attribution">External answers come from the <a href="https://stackexchange.com" target="_blank" rel="noreferrer">Stack Exchange Network</a>; follow the source links for full context and licensing.</p>
+        </section>}
       </section>
       <section className="closing-cta"><div className="closing-spark">✳</div><div><span className="eyebrow">YOUR EXPERIENCE COUNTS</span><h2>Someone’s looking for<br />what you already <em>know.</em></h2></div><button className="button button-light" onClick={() => requireUser() && setModal("problem")}>Share a problem <span>↗</span></button></section>
       <footer className="footer"><a className="brand footer-brand" href="#"><span className="brand-mark"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="m7 16 6 6L26 9" /><circle cx="16" cy="16" r="14" /></svg></span><span>Solved<span className="brand-strong">It</span></span></a><span>Someone has solved it before.</span><span className="footer-right">Built on shared experience <span>✳</span></span></footer>

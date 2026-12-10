@@ -4,6 +4,8 @@
 
 SolvedIt helps people find practical solutions to everyday problems through real experiences from the community.
 
+Search combines the SolvedIt community feed with existing answered posts from the Stack Exchange Network. Search Reddit opens Reddit’s own results for the same query. External answer previews link to the original answer and its author.
+
 ## Features
 
 - Search and browse community problems by category.
