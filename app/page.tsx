@@ -236,7 +236,7 @@ export default function Home() {
               <div className="external-meta"><span>Stack Exchange · {answer.site}</span><span>{answer.accepted ? "Accepted answer" : "Community answer"} · {answer.score} votes</span></div>
               <h4><a href={answer.questionUrl} target="_blank" rel="noreferrer">{answer.title}</a></h4>
               <p className="external-excerpt">{answer.excerpt}</p>
-              <div className="external-byline">By {answer.authorUrl ? <a href={answer.authorUrl} target="_blank" rel="noreferrer">{answer.author}</a> : answer.author} · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA</a> · <a className="external-read" href={answer.answerUrl} target="_blank" rel="noreferrer">Read the original answer ↗</a></div>
+              <div className="external-byline">By {answer.authorUrl ? <a href={answer.authorUrl} target="_blank" rel="noreferrer">{answer.author}</a> : answer.author} · <a href={answer.answerUrl} target="_blank" rel="noreferrer">CC BY-SA · see source license</a> · <a className="external-read" href={answer.answerUrl} target="_blank" rel="noreferrer">Read the original answer ↗</a></div>
             </article>)}</div>}
           <p className="external-attribution">External answers come from the <a href="https://stackexchange.com" target="_blank" rel="noreferrer">Stack Exchange Network</a>; follow the source links for full context and licensing.</p>
         </section>}

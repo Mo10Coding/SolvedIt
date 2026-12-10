@@ -28,6 +28,20 @@ const sitesByCategory: Record<string, string[]> = {
   Careers: ["workplace", "academia"],
   "Everyday life": ["lifehacks", "diy", "cooking", "travel"],
 };
+const siteNames: Record<string, string> = {
+  academia: "Academia",
+  cooking: "Seasoned Advice",
+  diy: "Home Improvement",
+  english: "English Language & Usage",
+  lifehacks: "Lifehacks",
+  math: "Mathematics",
+  stackoverflow: "Stack Overflow",
+  superuser: "Super User",
+  travel: "Travel",
+  webapps: "Web Applications",
+  workplace: "Workplace",
+};
+const stopWords = new Set(["and", "are", "can", "for", "from", "how", "into", "that", "the", "their", "this", "was", "what", "when", "with", "you", "your"]);
 
 function textFromHtml(html: string) {
   return html
@@ -80,7 +94,7 @@ async function searchSite(site: string, query: string) {
       excerpt: excerpt.length > 340 ? `${excerpt.slice(0, 337).trimEnd()}…` : excerpt,
       questionUrl: question.link,
       answerUrl: answer.share_link || `${question.link}#${answer.answer_id}`,
-      site,
+      site: siteNames[site] ?? site,
       author: answer.owner?.display_name || "Stack Exchange contributor",
       authorUrl: answer.owner?.link,
       score: answer.score,
@@ -96,7 +110,16 @@ export async function GET(request: NextRequest) {
 
   const sites = sitesByCategory[category] ?? sitesByCategory.All;
   const batches = await Promise.allSettled(sites.map((site) => searchSite(site, query)));
-  const results = batches.flatMap((batch) => batch.status === "fulfilled" ? batch.value : []);
-  results.sort((a, b) => Number(b.accepted) - Number(a.accepted) || b.score - a.score);
-  return NextResponse.json({ results: results.slice(0, 12) });
+  const terms = query.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((term) => term.length > 2 && !stopWords.has(term));
+  const results = batches.flatMap((batch) => batch.status === "fulfilled" ? batch.value : [])
+    .map((answer) => {
+      const title = answer.title.toLowerCase(), excerpt = answer.excerpt.toLowerCase();
+      const relevance = terms.reduce((total, term) => total + (title.includes(term) ? 3 : 0) + (excerpt.includes(term) ? 1 : 0), 0);
+      return { answer, relevance };
+    })
+    .filter(({ relevance }) => relevance > 0)
+    .sort((a, b) => b.relevance - a.relevance || Number(b.answer.accepted) - Number(a.answer.accepted) || b.answer.score - a.answer.score)
+    .slice(0, 12)
+    .map(({ answer }) => answer);
+  return NextResponse.json({ results });
 }
